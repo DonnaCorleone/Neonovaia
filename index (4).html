@@ -1,0 +1,573 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Неоновая Империя: Три в Ряд и Город</title>
+  <script src="https://unpkg.com/@vkontakte/vk-bridge/dist/browser.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; font-family: 'Segoe UI', Roboto, sans-serif; }
+    body, html { width: 100%; height: 100%; overflow: hidden; background: #0c0f1d; color: #fff; }
+    #app { display: flex; flex-direction: column; height: 100%; max-width: 520px; margin: 0 auto; background: linear-gradient(180deg, #131832 0%, #090c18 100%); position: relative; box-shadow: 0 0 40px rgba(0, 210, 255, 0.15); }
+    
+    /* Верхняя панель */
+    .top-bar { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; background: rgba(255,255,255,0.05); border-bottom: 1px solid rgba(255,255,255,0.1); gap: 8px; }
+    .stat { background: rgba(0,0,0,0.4); padding: 6px 10px; border-radius: 12px; font-size: 13px; font-weight: bold; display: flex; align-items: center; gap: 5px; border: 1px solid rgba(255,255,255,0.12); }
+    .stat span { color: #ffd200; font-size: 15px; }
+    .btn-small { background: linear-gradient(135deg, #f7971e, #ffd200); color: #111; border: none; padding: 6px 10px; border-radius: 10px; font-weight: bold; font-size: 12px; cursor: pointer; }
+    .btn-small:active { transform: scale(0.95); }
+
+    /* Вкладки */
+    .tabs { display: flex; background: rgba(0,0,0,0.35); border-bottom: 1px solid rgba(255,255,255,0.1); }
+    .tab { flex: 1; padding: 10px; text-align: center; font-weight: bold; font-size: 14px; color: #8c96b5; cursor: pointer; border-bottom: 3px solid transparent; transition: 0.2s; }
+    .tab.active { color: #00f2fe; border-bottom-color: #00f2fe; background: rgba(0, 242, 254, 0.06); }
+
+    /* Игровое поле Три в ряд */
+    .screen { flex: 1; display: none; flex-direction: column; align-items: center; justify-content: space-between; padding: 12px; overflow-y: auto; }
+    .screen.active { display: flex; }
+
+    .level-info { width: 100%; display: flex; justify-content: space-between; align-items: center; background: rgba(255,255,255,0.06); padding: 10px 14px; border-radius: 14px; }
+    .level-title { font-size: 16px; font-weight: bold; color: #00f2fe; }
+    .moves-badge { background: #ff2a5f; padding: 4px 12px; border-radius: 20px; font-weight: bold; font-size: 14px; }
+    
+    .progress-wrap { width: 100%; height: 10px; background: rgba(255,255,255,0.1); border-radius: 6px; overflow: hidden; margin-top: 6px; }
+    .progress-bar { height: 100%; width: 0%; background: linear-gradient(90deg, #00f2fe, #4facfe, #ffd200); transition: width 0.25s; }
+
+    #board { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; width: 100%; aspect-ratio: 1 / 1; max-width: 390px; background: rgba(255,255,255,0.04); padding: 8px; border-radius: 18px; border: 1px solid rgba(0, 242, 254, 0.2); margin: auto 0; touch-action: none; }
+    .cell { background: rgba(255,255,255,0.06); border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 26px; cursor: pointer; transition: transform 0.15s, background 0.15s; position: relative; }
+    .cell.selected { background: rgba(0, 242, 254, 0.3); transform: scale(1.1); box-shadow: 0 0 12px #00f2fe; z-index: 2; }
+    .cell.pop { transform: scale(0); opacity: 0; }
+
+    .boosters { display: flex; gap: 8px; width: 100%; justify-content: center; }
+    .booster-btn { flex: 1; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.18); color: #fff; padding: 10px 6px; border-radius: 12px; font-size: 12px; font-weight: bold; cursor: pointer; text-align: center; }
+    .booster-btn span { display: block; color: #ffd200; font-size: 11px; margin-top: 2px; }
+
+    /* Экран города (Мета-игра) */
+    .city-stage { width: 100%; background: radial-gradient(circle at center, #1e2a5a 0%, #0d1226 100%); border-radius: 18px; padding: 14px; border: 1px solid rgba(255, 210, 0, 0.25); text-align: center; margin-bottom: 10px; }
+    .city-visual { font-size: 46px; letter-spacing: 6px; margin: 10px 0; min-height: 60px; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+    .upgrades-list { width: 100%; display: flex; flex-direction: column; gap: 8px; }
+    .upg-card { display: flex; justify-content: space-between; align-items: center; background: rgba(255,255,255,0.06); padding: 10px 12px; border-radius: 14px; border: 1px solid rgba(255,255,255,0.1); }
+    .upg-info h4 { font-size: 14px; color: #fff; }
+    .upg-info p { font-size: 12px; color: #9aa5c4; }
+    .btn-buy { background: linear-gradient(135deg, #00c6ff, #0072ff); border: none; color: #fff; padding: 8px 14px; border-radius: 10px; font-weight: bold; font-size: 13px; cursor: pointer; min-width: 90px; }
+    .btn-buy:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    /* Модальные окна */
+    .modal { position: absolute; inset: 0; background: rgba(8, 11, 22, 0.9); backdrop-filter: blur(6px); display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px; text-align: center; z-index: 20; }
+    .modal.hidden { display: none; }
+    .modal h2 { font-size: 28px; color: #ffd200; margin-bottom: 10px; }
+    .modal p { color: #c4cde6; margin-bottom: 20px; font-size: 15px; line-height: 1.4; }
+    .btn-main { width: 100%; max-width: 280px; padding: 14px; border-radius: 16px; border: none; font-size: 16px; font-weight: bold; cursor: pointer; margin-bottom: 10px; background: linear-gradient(135deg, #00c6ff, #0072ff); color: #fff; }
+    .btn-ad { background: linear-gradient(135deg, #f7971e, #ffd200); color: #111; }
+  </style>
+</head>
+<body>
+
+<div id="app">
+  <!-- Верхняя панель ресурсов -->
+  <div class="top-bar">
+    <div class="stat">💎 <span id="coins">100</span></div>
+    <div class="stat">🏙️ Ур. <span id="city-lvl">1</span></div>
+    <button class="btn-small" id="btn-daily">🎁 Бонус</button>
+    <button class="btn-small" id="btn-share">📢 Друзьям</button>
+  </div>
+
+  <!-- Навигация -->
+  <div class="tabs">
+    <div class="tab active" data-tab="game">🎮 Головоломка</div>
+    <div class="tab" data-tab="city">🌆 Мой Мегаполис</div>
+  </div>
+
+  <!-- Вкладка 1: Три в ряд -->
+  <div class="screen active" id="screen-game">
+    <div style="width:100%">
+      <div class="level-info">
+        <div>
+          <div class="level-title">Уровень <span id="lvl-num">1</span></div>
+          <div style="font-size:12px; color:#a0aab5;">Очки: <strong id="score" style="color:#fff">0</strong> / <span id="target">500</span></div>
+        </div>
+        <div class="moves-badge">Ходы: <span id="moves">18</span></div>
+      </div>
+      <div class="progress-wrap"><div class="progress-bar" id="prog-bar"></div></div>
+    </div>
+
+    <div id="board"></div>
+
+    <div class="boosters">
+      <button class="booster-btn" id="boost-moves">+5 Ходов<span>🎬 Реклама</span></button>
+      <button class="booster-btn" id="boost-bomb">💥 Взрыв ряда<span>50 💎</span></button>
+      <button class="booster-btn" id="boost-shuffle">🔄 Перемешать<span>🎬 Реклама</span></button>
+    </div>
+  </div>
+
+  <!-- Вкладка 2: Строительство города -->
+  <div class="screen" id="screen-city">
+    <div class="city-stage">
+      <div style="font-size:13px; color:#ffd200; font-weight:bold;">ПАССИВНЫЙ ДОХОД: +<span id="income-rate">5</span> 💎 / 10 сек</div>
+      <div class="city-visual" id="city-visual">🏠</div>
+      <div style="font-size:12px; color:#9aa5c4;">Улучшайте здания за кристаллы из головоломки!</div>
+    </div>
+    <div class="upgrades-list" id="upgrades-list"></div>
+  </div>
+
+  <!-- Модальное окно победы / проигрыша / подарка -->
+  <div class="modal hidden" id="modal">
+    <h2 id="modal-title">Победа!</h2>
+    <p id="modal-desc">Вы прошли уровень и заработали кристаллы.</p>
+    <button class="btn-main btn-ad hidden" id="modal-ad-btn">🎬 Забрать x2 награду (Реклама)</button>
+    <button class="btn-main" id="modal-ok-btn">Продолжить</button>
+  </div>
+</div>
+
+<script>
+  // Инициализация VK Bridge
+  if (typeof vkBridge !== 'undefined') {
+    vkBridge.send('VKWebAppInit').catch(() => {});
+  }
+
+  // Звук с автопаузой при сворачивании
+  const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  let isMuted = false;
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && audioCtx.state === 'running') audioCtx.suspend();
+    else if (!document.hidden && audioCtx.state === 'suspended') audioCtx.resume();
+  });
+
+  function playSound(freq, type = 'sine', dur = 0.09) {
+    if (isMuted || document.hidden) return;
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+    gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + dur);
+  }
+
+  // Сохранение прогресса
+  const defaultState = {
+    coins: 120,
+    level: 1,
+    buildings: [1, 0, 0, 0, 0],
+    lastDaily: ''
+  };
+  let save = JSON.parse(localStorage.getItem('neon_empire_save') || 'null') || defaultState;
+  function persist() {
+    localStorage.setItem('neon_empire_save', JSON.stringify(save));
+    updateTopUI();
+  }
+
+  // Данные зданий мегаполиса
+  const buildingDefs = [
+    { name: 'Жилой квартал', icon: '🏢', baseCost: 80, income: 5 },
+    { name: 'Неоновый парк', icon: '🎡', baseCost: 200, income: 14 },
+    { name: 'Техно-башня', icon: '🏙️', baseCost: 450, income: 32 },
+    { name: 'Космопорт', icon: '🚀', baseCost: 1000, income: 75 },
+    { name: 'Орбитальный купол', icon: '🛸', baseCost: 2500, income: 200 }
+  ];
+
+  function getPassiveIncome() {
+    return save.buildings.reduce((sum, lvl, idx) => sum + lvl * buildingDefs[idx].income, 0);
+  }
+
+  function getCityLevel() {
+    return save.buildings.reduce((a, b) => a + b, 0);
+  }
+
+  function updateTopUI() {
+    document.getElementById('coins').textContent = Math.floor(save.coins);
+    document.getElementById('city-lvl').textContent = getCityLevel();
+    document.getElementById('income-rate').textContent = getPassiveIncome();
+  }
+
+  // Пассивный доход каждые 10 секунд
+  setInterval(() => {
+    const inc = getPassiveIncome();
+    if (inc > 0) {
+      save.coins += inc;
+      persist();
+    }
+  }, 10000);
+
+  // Логика вкладок
+  document.querySelectorAll('.tab').forEach(tab => {
+    tab.onclick = () => {
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+      tab.classList.add('active');
+      document.getElementById('screen-' + tab.dataset.tab).classList.add('active');
+      if (tab.dataset.tab === 'city') renderCity();
+    };
+  });
+
+  // Отрисовка города
+  function renderCity() {
+    const visual = document.getElementById('city-visual');
+    visual.innerHTML = '';
+    save.buildings.forEach((lvl, idx) => {
+      for (let i = 0; i < Math.min(lvl, 5); i++) {
+        const sp = document.createElement('span');
+        sp.textContent = buildingDefs[idx].icon;
+        visual.appendChild(sp);
+      }
+    });
+    if (!visual.innerHTML) visual.textContent = '🏗️';
+
+    const list = document.getElementById('upgrades-list');
+    list.innerHTML = '';
+    buildingDefs.forEach((b, idx) => {
+      const lvl = save.buildings[idx];
+      const cost = Math.round(b.baseCost * Math.pow(1.45, lvl));
+      const card = document.createElement('div');
+      card.className = 'upg-card';
+      card.innerHTML = `
+        <div class="upg-info">
+          <h4>${b.icon} ${b.name} (Ур. ${lvl})</h4>
+          <p>Доход: +${b.income} 💎 / 10 сек</p>
+        </div>
+        <button class="btn-buy" ${save.coins < cost ? 'disabled' : ''}>${cost} 💎</button>
+      `;
+      card.querySelector('button').onclick = () => {
+        if (save.coins >= cost) {
+          save.coins -= cost;
+          save.buildings[idx]++;
+          playSound(520, 'triangle', 0.15);
+          persist();
+          renderCity();
+        }
+      };
+      list.appendChild(card);
+    });
+  }
+
+  // Логика Три в ряд (7x7)
+  const SIZE = 7;
+  const GEMS = ['💎', '🔥', '⚡', '🍀', '🔮', '👑'];
+  let grid = [];
+  let selected = null;
+  let score = 0;
+  let targetScore = 500;
+  let moves = 18;
+  let isBusy = false;
+
+  const boardEl = document.getElementById('board');
+
+  function startLevel() {
+    targetScore = 400 + save.level * 180;
+    moves = Math.max(14, 20 - Math.floor(save.level / 5));
+    score = 0;
+    selected = null;
+    isBusy = false;
+    document.getElementById('lvl-num').textContent = save.level;
+    document.getElementById('target').textContent = targetScore;
+    updateMatchUI();
+
+    grid = [];
+    for (let r = 0; r < SIZE; r++) {
+      grid[r] = [];
+      for (let c = 0; c < SIZE; c++) {
+        let gem;
+        do {
+          gem = GEMS[Math.floor(Math.random() * GEMS.length)];
+        } while (
+          (c >= 2 && grid[r][c - 1] === gem && grid[r][c - 2] === gem) ||
+          (r >= 2 && grid[r - 1][c] === gem && grid[r - 2][c] === gem)
+        );
+        grid[r][c] = gem;
+      }
+    }
+    renderBoard();
+  }
+
+  function updateMatchUI() {
+    document.getElementById('score').textContent = score;
+    document.getElementById('moves').textContent = moves;
+    const pct = Math.min(100, (score / targetScore) * 100);
+    document.getElementById('prog-bar').style.width = pct + '%';
+  }
+
+  function renderBoard() {
+    boardEl.innerHTML = '';
+    for (let r = 0; r < SIZE; r++) {
+      for (let c = 0; c < SIZE; c++) {
+        const cell = document.createElement('div');
+        cell.className = 'cell';
+        if (selected && selected.r === r && selected.c === c) cell.classList.add('selected');
+        cell.textContent = grid[r][c];
+        cell.onclick = () => onCellClick(r, c);
+        boardEl.appendChild(cell);
+      }
+    }
+  }
+
+  async function onCellClick(r, c) {
+    if (isBusy || moves <= 0) return;
+    playSound(320, 'sine', 0.05);
+
+    if (!selected) {
+      selected = { r, c };
+      renderBoard();
+      return;
+    }
+
+    const dr = Math.abs(selected.r - r);
+    const dc = Math.abs(selected.c - c);
+
+    if (dr + dc === 1) {
+      isBusy = true;
+      const r1 = selected.r, c1 = selected.c;
+      selected = null;
+      swap(r1, c1, r, c);
+      renderBoard();
+
+      const matches = findMatches();
+      if (matches.length > 0) {
+        moves--;
+        updateMatchUI();
+        await processMatches();
+        checkLevelEnd();
+      } else {
+        await sleep(180);
+        swap(r1, c1, r, c);
+        playSound(160, 'sawtooth', 0.08);
+        renderBoard();
+      }
+      isBusy = false;
+    } else {
+      selected = { r, c };
+      renderBoard();
+    }
+  }
+
+  function swap(r1, c1, r2, c2) {
+    const tmp = grid[r1][c1];
+    grid[r1][c1] = grid[r2][c2];
+    grid[r2][c2] = tmp;
+  }
+
+  function findMatches() {
+    const matched = new Set();
+    for (let r = 0; r < SIZE; r++) {
+      for (let c = 0; c < SIZE - 2; c++) {
+        const v = grid[r][c];
+        if (v && v === grid[r][c + 1] && v === grid[r][c + 2]) {
+          matched.add(`${r},${c}`);
+          matched.add(`${r},${c + 1}`);
+          matched.add(`${r},${c + 2}`);
+        }
+      }
+    }
+    for (let c = 0; c < SIZE; c++) {
+      for (let r = 0; r < SIZE - 2; r++) {
+        const v = grid[r][c];
+        if (v && v === grid[r + 1][c] && v === grid[r + 2][c]) {
+          matched.add(`${r},${c}`);
+          matched.add(`${r + 1},${c}`);
+          matched.add(`${r + 2},${c}`);
+        }
+      }
+    }
+    return Array.from(matched).map(s => {
+      const [r, c] = s.split(',').map(Number);
+      return { r, c };
+    });
+  }
+
+  async function processMatches() {
+    let combo = 1;
+    while (true) {
+      const matches = findMatches();
+      if (matches.length === 0) break;
+
+      playSound(380 + combo * 70, 'triangle', 0.1);
+      score += matches.length * 25 * combo;
+      updateMatchUI();
+
+      matches.forEach(({ r, c }) => { grid[r][c] = null; });
+      renderBoard();
+      await sleep(170);
+
+      // Падение фишек вниз
+      for (let c = 0; c < SIZE; c++) {
+        let empty = 0;
+        for (let r = SIZE - 1; r >= 0; r--) {
+          if (grid[r][c] === null) {
+            empty++;
+          } else if (empty > 0) {
+            grid[r + empty][c] = grid[r][c];
+            grid[r][c] = null;
+          }
+        }
+        for (let r = 0; r < empty; r++) {
+          grid[r][c] = GEMS[Math.floor(Math.random() * GEMS.length)];
+        }
+      }
+      renderBoard();
+      await sleep(170);
+      combo++;
+    }
+  }
+
+  function checkLevelEnd() {
+    if (score >= targetScore) {
+      const reward = 50 + save.level * 15;
+      save.coins += reward;
+      save.level++;
+      persist();
+      showModal(
+        'Уровень пройден! 🎉',
+        `Награда: +${reward} 💎. Потратьте их во вкладке «Мой Мегаполис» для роста дохода!`,
+        `🎬 Удвоить (+${reward} 💎)`,
+        () => {
+          save.coins += reward;
+          persist();
+        },
+        () => {
+          showInterstitial();
+          startLevel();
+        }
+      );
+    } else if (moves <= 0) {
+      showModal(
+        'Ходы закончились!',
+        `Вы набрали ${score} из ${targetScore} очков. Возьмите дополнительные ходы, чтобы дожать уровень!`,
+        '🎬 +5 Ходов за рекламу',
+        () => {
+          moves += 5;
+          updateMatchUI();
+        },
+        () => {
+          showInterstitial();
+          startLevel();
+        }
+      );
+    }
+  }
+
+  // Бустеры внизу поля
+  document.getElementById('boost-moves').onclick = () => {
+    if (isBusy) return;
+    showRewardAd(() => {
+      moves += 5;
+      updateMatchUI();
+      playSound(600, 'triangle', 0.15);
+    });
+  };
+
+  document.getElementById('boost-bomb').onclick = async () => {
+    if (isBusy || save.coins < 50) return;
+    save.coins -= 50;
+    persist();
+    isBusy = true;
+    const row = Math.floor(Math.random() * SIZE);
+    for (let c = 0; c < SIZE; c++) grid[row][c] = null;
+    score += 180;
+    updateMatchUI();
+    playSound(140, 'sawtooth', 0.25);
+    renderBoard();
+    await sleep(200);
+    for (let c = 0; c < SIZE; c++) {
+      for (let r = row; r > 0; r--) grid[r][c] = grid[r - 1][c];
+      grid[0][c] = GEMS[Math.floor(Math.random() * GEMS.length)];
+    }
+    renderBoard();
+    await processMatches();
+    checkLevelEnd();
+    isBusy = false;
+  };
+
+  document.getElementById('boost-shuffle').onclick = () => {
+    if (isBusy) return;
+    showRewardAd(() => {
+      for (let r = 0; r < SIZE; r++) {
+        for (let c = 0; c < SIZE; c++) {
+          grid[r][c] = GEMS[Math.floor(Math.random() * GEMS.length)];
+        }
+      }
+      renderBoard();
+      playSound(480, 'sine', 0.15);
+    });
+  };
+
+  // Ежедневный бонус и виральность ВК
+  document.getElementById('btn-daily').onclick = () => {
+    const today = new Date().toDateString();
+    if (save.lastDaily === today) {
+      showModal('Бонус получен', 'Вы уже забрали сегодняшний подарок. Возвращайтесь завтра!', null, null, () => {});
+    } else {
+      save.lastDaily = today;
+      save.coins += 100;
+      persist();
+      playSound(660, 'triangle', 0.2);
+      showModal('Ежедневный подарок! 🎁', 'Вы получили +100 💎 за вход в игру!', null, null, () => {});
+    }
+  };
+
+  document.getElementById('btn-share').onclick = () => {
+    if (typeof vkBridge !== 'undefined') {
+      vkBridge.send('VKWebAppShowWallPostBox', {
+        message: `Я построил Мегаполис ${getCityLevel()} уровня и дошёл до ${save.level} этапа в «Неоновой Империи»! Сможешь обогнать?`
+      }).then(() => {
+        save.coins += 40;
+        persist();
+      }).catch(() => {});
+    }
+  };
+
+  // Монетизация VK Bridge
+  function showRewardAd(onSuccess) {
+    if (typeof vkBridge !== 'undefined') {
+      vkBridge.send('VKWebAppShowNativeAds', { ad_format: 'reward' })
+        .then(res => { if (res.result) onSuccess(); })
+        .catch(() => onSuccess());
+    } else {
+      onSuccess();
+    }
+  }
+
+  function showInterstitial() {
+    if (typeof vkBridge !== 'undefined') {
+      vkBridge.send('VKWebAppShowNativeAds', { ad_format: 'interstitial' }).catch(() => {});
+    }
+  }
+
+  // Управление модальным окном
+  function showModal(title, desc, adText, onAd, onOk) {
+    const m = document.getElementById('modal');
+    document.getElementById('modal-title').textContent = title;
+    document.getElementById('modal-desc').textContent = desc;
+    const adBtn = document.getElementById('modal-ad-btn');
+    const okBtn = document.getElementById('modal-ok-btn');
+
+    if (adText) {
+      adBtn.textContent = adText;
+      adBtn.classList.remove('hidden');
+      adBtn.onclick = () => {
+        showRewardAd(() => {
+          m.classList.add('hidden');
+          if (onAd) onAd();
+          if (onOk) onOk();
+        });
+      };
+    } else {
+      adBtn.classList.add('hidden');
+    }
+
+    okBtn.onclick = () => {
+      m.classList.add('hidden');
+      if (onOk) onOk();
+    };
+    m.classList.remove('hidden');
+  }
+
+  function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+  updateTopUI();
+  startLevel();
+</script>
+</body>
+</html>
